@@ -27,6 +27,21 @@ let speeds = [0.0, 10, 30, 100, 300, 2000].map { AutoScroll.speed(offset: $0, fa
 check(speeds[0] == 0 && speeds[1] == 0, "autoscroll is still near the start point")
 check(zip(speeds.dropFirst(), speeds.dropFirst(2)).allSatisfy { $1 < $0 } && speeds.last! == -12000, "autoscroll: farther is faster, with a cap \(speeds.map { Int($0) })")
 check(AutoScroll.speed(offset: -100, factor: 1.5) == -speeds[3], "autoscroll up mirrors down")
+for fps in [60.0, 120.0] {
+    var uneven: [Double] = [], worst = 1.0
+    for speed in stride(from: 5.0, through: 12_000, by: 7) {
+        var c = AutoCadence(); let moves = (0..<1200).map { _ in c.step(speed: -speed, elapsed: 1 / fps, frame: 1 / fps) }
+        let hits = moves.indices.filter { moves[$0] != 0 }, gaps = Set(zip(hits, hits.dropFirst()).map { $1 - $0 })
+        if Set(moves.filter { $0 != 0 }).count != 1 || gaps.count > 1 || moves.contains(where: { $0 > 0 }) { uneven.append(speed) }
+        if hits.count > 1 { let real = Double(-moves[hits[0]]) * fps / Double(hits[1] - hits[0]); worst = max(worst, real / speed, speed / real) }
+    }
+    check(uneven.isEmpty && worst < 1.51, "autoscroll moves evenly at every speed @\(Int(fps))fps, within \(Int((worst - 1) * 100))% of the ideal speed")
+}
+var c = AutoCadence()
+let wobble = (0..<200).map { c.step(speed: $0 % 2 == 0 ? -174 : -186, elapsed: 1 / 120, frame: 1 / 120) }
+check(Set(wobble).count == 1, "a shaky hand does not change the autoscroll rhythm")
+check(c.step(speed: -360, elapsed: 2 / 120, frame: 1 / 120) == -6, "a skipped frame is caught up")
+check(c.step(speed: 360, elapsed: 1 / 120, frame: 1 / 120) == 3 && c.step(speed: 0, elapsed: 1 / 120, frame: 1 / 120) == 0, "autoscroll reverses and stops at once")
 let bad = [Double.nan, .infinity, -.infinity, 0, -50, 1e300]
 check(bad.allSatisfy { (20...300).contains(Limits.clean($0, for: "step")) && (8...60).contains(Limits.clean($0, for: "stiffness")) && (0.2...6).contains(Limits.clean($0, for: "autoSpeed")) }, "tampered settings are forced into a safe range")
 check([60.0, 90, 130].allSatisfy { Limits.clean($0, for: "step") == $0 } && [13.0, 20, 30].allSatisfy { Limits.clean($0, for: "stiffness") == $0 } && [0.75, 1.5, 3].allSatisfy { Limits.clean($0, for: "autoSpeed") == $0 }, "every menu choice still works unchanged")

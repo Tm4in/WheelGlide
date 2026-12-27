@@ -111,7 +111,7 @@ final class Engine: NSObject {
     private var glide = Glide()
     private var pacer = NotchPacer()
     private var auto = Auto.off
-    private var autoCarry = 0.0
+    private var cadence = AutoCadence()
     private var swallowed: Set<Int64> = []   // buttons whose release must be hidden too
     private let badge = Badge()
 
@@ -214,7 +214,7 @@ final class Engine: NSObject {
         guard button == middleButton, Setting.on("auto"),
               !ClickTarget.wantsMiddleClick(at: event.location) else { return true }
         glide.stop()
-        autoCarry = 0
+        cadence = AutoCadence()
         auto = .held(event.location)
         swallowed.insert(button)
         badge.show(at: event.location)
@@ -247,6 +247,10 @@ final class Engine: NSObject {
             dropLink()
             linkScreen = screen
             link = screen?.displayLink(target: self, selector: #selector(frame(_:)))
+            // Ask for the screen's full rate, or a ProMotion display may run us slower.
+            if let fps = screen?.maximumFramesPerSecond, fps > 0 {
+                link?.preferredFrameRateRange = CAFrameRateRange(minimum: Float(fps), maximum: Float(fps), preferred: Float(fps))
+            }
             link?.add(to: .main, forMode: .common)
             lastFrame = 0
         } else if link?.isPaused == true {
@@ -269,10 +273,8 @@ final class Engine: NSObject {
         switch auto {
         case .held(let start), .latched(let start):
             guard let y = CGEvent(source: nil)?.location.y else { return }
-            autoCarry += AutoScroll.speed(offset: y - start.y, factor: Setting.number("autoSpeed")) * dt
-            let whole = autoCarry.rounded(.towardZero)
-            autoCarry -= whole
-            post(Int(whole))
+            let speed = AutoScroll.speed(offset: y - start.y, factor: Setting.number("autoSpeed"))
+            post(cadence.step(speed: speed, elapsed: dt, frame: link.duration))
         case .off:
             post(glide.step(dt))
             if !glide.isActive { link.isPaused = true }

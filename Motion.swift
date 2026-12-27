@@ -80,3 +80,33 @@ enum AutoScroll {
         return offset > 0 ? -v : v
     }
 }
+
+/// Spreads autoscroll evenly over frames. Apps only receive whole pixels, so an in-between
+/// speed would move 1, 1, 2, 1... pixels per frame, which looks like a low refresh rate.
+/// Instead the speed snaps to the nearest even rhythm: the same number of pixels every
+/// frame, or when slower than that, one pixel every 2nd, 3rd, 4th... frame.
+struct AutoCadence {
+    private var rung: Double?       // 2 = 2px a frame, 1 = 1px a frame, 0 = every 2nd frame, -1 = every 3rd...
+    private var waited = 0
+    private var lastDirection = 0.0
+
+    /// Whole pixels to scroll now. `frame` is the screen's normal frame time, `elapsed` the time since the last step.
+    mutating func step(speed: Double, elapsed: Double, frame: Double) -> Int {
+        guard speed != 0, frame > 0 else { self = AutoCadence(); return 0 }
+        let direction = speed > 0 ? 1.0 : -1.0
+        if direction != lastDirection { self = AutoCadence(); lastDirection = direction }
+
+        let perFrame = max(abs(speed) * frame, 0.001)
+        let ideal = perFrame >= 1 ? perFrame : 2 - 1 / perFrame
+        // Stay on the current rhythm until clearly past it, so small hand movements don't make it flicker.
+        let current = rung.flatMap { abs(ideal - $0) < 0.65 ? $0 : nil } ?? ideal.rounded()
+        rung = current
+
+        let frames = max(1, Int((elapsed / frame).rounded()))   // catch up if the screen skipped a frame
+        if current >= 1 { waited = 0; return Int(direction * current) * frames }
+        waited += frames
+        guard waited >= Int(2 - current) else { return 0 }
+        waited = 0
+        return Int(direction)
+    }
+}
