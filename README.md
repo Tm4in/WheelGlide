@@ -85,3 +85,7 @@ defaults delete local.wheelglide
 - `main.swift`: mouse events, autoscroll and the menu
 - `Motion.swift`: the scrolling maths
 - `tests/main.swift`: tests, which `build.sh` runs before every build
+
+## License
+
+[MIT](LICENSE)
